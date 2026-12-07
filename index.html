@@ -393,10 +393,6 @@
       render();
     });
 
-    populateSelects();
-    setType("expense");
-    $("fDate").value = todayStr();
-
     function populateSelects() {
       const catSel = $("fCategory");
       catSel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.key}">${c.label}</option>`).join("");
@@ -621,6 +617,10 @@
       reader.readAsText(file);
       e.target.value = "";
     });
+
+    populateSelects();
+    setType("expense");
+    $("fDate").value = todayStr();
   }
 
   function applyTheme(theme) {
