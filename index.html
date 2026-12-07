@@ -222,6 +222,10 @@
     <h1>Family Expense Tracker</h1>
     <div class="header-actions">
       <button id="themeToggle" title="Toggle dark mode">🌓</button>
+      <select id="currencySelect" style="width:auto;" title="Currency">
+        <option value="USD">USD ($)</option>
+        <option value="MYR">MYR (RM)</option>
+      </select>
       <button id="settingsBtn">Names</button>
       <button id="switchFamilyBtn">Switch passcode</button>
       <button id="exportJsonBtn">Export backup</button>
@@ -392,7 +396,11 @@
   const CATEGORY_MAP = Object.fromEntries(EXPENSE_CATEGORIES.map(c => [c.key, c]));
 
   const $ = (id) => document.getElementById(id);
-  const fmtMoney = (n) => (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2);
+  const CURRENCY_SYMBOLS = { USD: "$", MYR: "RM" };
+  const fmtMoney = (n) => {
+    const symbol = CURRENCY_SYMBOLS[state.settings.currency] || "$";
+    return (n < 0 ? "-" : "") + symbol + Math.abs(n).toFixed(2);
+  };
   const monthKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -490,10 +498,19 @@
 
     onSnapshot(settingsRef, (snap) => {
       if (snap.exists()) state.settings = snap.data();
+      if (!state.settings.currency) state.settings.currency = "USD";
       settingsLoaded = true;
       populateSelects();
+      $("currencySelect").value = state.settings.currency;
       maybeHideOverlay();
       render();
+      renderDebts();
+      renderFixedExpenses();
+      renderTrend();
+    });
+
+    $("currencySelect").addEventListener("change", () => {
+      setDoc(settingsRef, { currency: $("currencySelect").value }, { merge: true });
     });
 
     onSnapshot(debtsCol, (snapshot) => {
