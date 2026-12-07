@@ -283,8 +283,9 @@
         <input type="checkbox" id="fShared" checked>
         <label style="margin:0;">Shared expense (split 50/50 between both of you)</label>
       </div>
-      <div class="full">
-        <button type="submit" class="primary" style="width:100%;">Add transaction</button>
+      <div class="full" style="display:flex; gap:8px;">
+        <button type="submit" class="primary" id="addFormSubmitBtn" style="flex:1;">Add transaction</button>
+        <button type="button" id="cancelEditBtn" style="display:none;">Cancel</button>
       </div>
     </form>
   </div>
@@ -537,7 +538,7 @@
             <td>${escapeHtml(paidBy)}</td>
             <td>${t.type === "expense" ? (t.shared ? "Yes" : "No") : "—"}</td>
             <td class="amount ${t.type}">${t.type === "expense" ? "-" : "+"}${fmtMoney(t.amount)}</td>
-            <td><div class="row-actions"><button class="small danger" data-del="${t.id}">Delete</button></div></td>
+            <td><div class="row-actions"><button class="small" data-edit="${t.id}">Edit</button><button class="small danger" data-del="${t.id}">Delete</button></div></td>
           </tr>
         `;
       }).join("");
@@ -548,6 +549,13 @@
           if (confirm("Delete this transaction?")) {
             deleteDoc(doc(txCol, id));
           }
+        });
+      });
+      body.querySelectorAll("[data-edit]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-edit");
+          const t = state.transactions.find(x => x.id === id);
+          if (t) startEditTx(t);
         });
       });
     }
@@ -566,9 +574,10 @@
           <div class="list-main">
             <div class="list-title">${escapeHtml(d.name)}</div>
           </div>
-          <div class="list-amount" style="color:var(--critical);" data-edit-debt="${d.id}" title="Click to set balance directly">${fmtMoney(d.balance)}</div>
+          <div class="list-amount" style="color:var(--critical);">${fmtMoney(d.balance)}</div>
           <div class="list-actions">
             <button class="small" data-pay-debt="${d.id}">Pay</button>
+            <button class="small" data-edit-debt="${d.id}">Edit</button>
             <button class="small danger" data-del-debt="${d.id}">Delete</button>
           </div>
         </div>
@@ -586,15 +595,17 @@
           setDoc(doc(debtsCol, id), { name: d.name, balance: newBalance });
         });
       });
-      container.querySelectorAll("[data-edit-debt]").forEach(el => {
-        el.addEventListener("click", () => {
-          const id = el.getAttribute("data-edit-debt");
+      container.querySelectorAll("[data-edit-debt]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-edit-debt");
           const d = state.debts.find(x => x.id === id);
-          const input = prompt(`Set the current balance for "${d.name}":`, d.balance);
+          const newName = prompt("Debt name:", d.name);
+          if (newName === null) return;
+          const input = prompt(`Current balance for "${newName.trim() || d.name}":`, d.balance);
           if (input === null) return;
           const newBalance = parseFloat(input);
           if (isNaN(newBalance) || newBalance < 0) return;
-          setDoc(doc(debtsCol, id), { name: d.name, balance: newBalance });
+          setDoc(doc(debtsCol, id), { name: newName.trim() || d.name, balance: newBalance });
         });
       });
       container.querySelectorAll("[data-del-debt]").forEach(btn => {
@@ -639,7 +650,7 @@
         btn.addEventListener("click", () => {
           const id = btn.getAttribute("data-use-fe");
           const fe = state.fixedExpenses.find(x => x.id === id);
-          setType("expense");
+          resetAddForm();
           $("fCategory").value = fe.category;
           $("fDesc").value = fe.label;
           $("fAmount").value = fe.amount;
@@ -668,6 +679,7 @@
     });
 
     let currentType = "expense";
+    let editingTxId = null;
     function setType(type) {
       currentType = type;
       $("typeExpenseBtn").classList.toggle("active", type === "expense");
@@ -678,11 +690,38 @@
     $("typeExpenseBtn").addEventListener("click", () => setType("expense"));
     $("typeIncomeBtn").addEventListener("click", () => setType("income"));
 
+    function resetAddForm() {
+      editingTxId = null;
+      $("addForm").reset();
+      $("fDate").value = todayStr();
+      setType("expense");
+      $("addFormSubmitBtn").textContent = "Add transaction";
+      $("cancelEditBtn").style.display = "none";
+    }
+
+    function startEditTx(t) {
+      editingTxId = t.id;
+      setType(t.type);
+      $("fDate").value = t.date;
+      $("fDesc").value = t.description || "";
+      $("fAmount").value = t.amount;
+      $("fPaidBy").value = t.paidBy;
+      if (t.type === "expense") {
+        $("fCategory").value = t.category;
+        $("fShared").checked = !!t.shared;
+      }
+      $("addFormSubmitBtn").textContent = "Save changes";
+      $("cancelEditBtn").style.display = "inline-block";
+      $("addForm").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("fAmount").focus();
+    }
+
+    $("cancelEditBtn").addEventListener("click", resetAddForm);
+
     $("addForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const amount = parseFloat($("fAmount").value);
       if (!amount || amount <= 0) return;
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
       const tx = {
         date: $("fDate").value,
         description: $("fDesc").value.trim(),
@@ -692,10 +731,9 @@
         paidBy: $("fPaidBy").value,
         shared: currentType === "expense" ? $("fShared").checked : false,
       };
+      const id = editingTxId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
       setDoc(doc(txCol, id), tx);
-      $("addForm").reset();
-      $("fDate").value = todayStr();
-      setType("expense");
+      resetAddForm();
     });
 
     $("prevMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() - 1); render(); });
@@ -786,8 +824,7 @@
     });
 
     populateSelects();
-    setType("expense");
-    $("fDate").value = todayStr();
+    resetAddForm();
   }
 
   function applyTheme(theme) {
