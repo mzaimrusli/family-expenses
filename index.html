@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Family Expense Tracker</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1:      #ffffff;
+    --page:           #f9f9f9;
+    --text-primary:   #191919;
+    --text-secondary: #666666;
+    --gridline:       #e7e7e7;
+    --baseline:       #c2c2c2;
+    --border:         rgba(11,11,11,0.10);
+    --good:           #006c10;
+    --critical:       #dc3c3d;
+
+    --series-1: #257de0; /* Mortgage/Rent */
+    --series-2: #f47230; /* Utilities */
+    --series-3: #00b894; /* Grocery */
+    --series-4: #f2a600; /* School & Kids */
+    --series-5: #ee7fac; /* Fuel & Transport */
+    --series-6: #008a17; /* Healthcare */
+    --series-7: #6a4ce2; /* Dining & Leisure */
+    --series-8: #ec4647; /* Other */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface-1:      #191919;
+      --page:           #0b0b0b;
+      --text-primary:   #efefef;
+      --text-secondary: #9c9c9c;
+      --gridline:       #303030;
+      --baseline:       #474747;
+      --border:         rgba(255,255,255,0.10);
+      --good:           #53c556;
+      --critical:       #eb6263;
+
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --series-3: #00a888;
+      --series-4: #d28e05;
+      --series-5: #e24d8b;
+      --series-6: #0aac23;
+      --series-7: #9887ef;
+      --series-8: #eb6263;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-1:      #191919;
+    --page:           #0b0b0b;
+    --text-primary:   #efefef;
+    --text-secondary: #9c9c9c;
+    --gridline:       #303030;
+    --baseline:       #474747;
+    --border:         rgba(255,255,255,0.10);
+    --good:           #53c556;
+    --critical:       #eb6263;
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page);
+    color: var(--text-primary);
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  button {
+    font: inherit;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  button:hover { background: var(--gridline); }
+  button.primary { background: var(--series-1); color: #ffffff; border-color: transparent; }
+  button.primary:hover { filter: brightness(1.05); }
+  button.danger { color: var(--critical); }
+  button.small { padding: 4px 8px; font-size: 12px; }
+
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .month-nav { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 16px; }
+  .month-nav .label { font-size: 16px; font-weight: 600; min-width: 160px; text-align: center; }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .stat-tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .stat-tile .tile-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+  .stat-tile .tile-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile-value.good { color: var(--good); }
+  .tile-value.bad { color: var(--critical); }
+
+  form.add-form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  form.add-form .full { grid-column: 1 / -1; }
+  label { font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 4px; }
+  input, select {
+    width: 100%;
+    font: inherit;
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-primary);
+  }
+  .type-toggle { display: flex; gap: 8px; }
+  .type-toggle button { flex: 1; }
+  .type-toggle button.active.expense { background: var(--series-8); color: #fff; border-color: transparent; }
+  .type-toggle button.active.income { background: var(--good); color: #fff; border-color: transparent; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; }
+  .checkbox-row input { width: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--gridline); }
+  th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+  td.amount { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.amount.expense { color: var(--critical); }
+  td.amount.income { color: var(--good); }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; color: #fff; }
+  .row-actions { display: flex; gap: 4px; }
+  .empty-state { color: var(--text-secondary); text-align: center; padding: 24px 0; }
+
+  .bar-row { margin-bottom: 10px; }
+  .bar-row .bar-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .bar-track { background: var(--gridline); border-radius: 4px; height: 10px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; }
+
+  footer { text-align: center; color: var(--text-secondary); font-size: 12px; margin-top: 24px; }
+  #importFile { display: none; }
+
+  #setupNotice, #loadingOverlay {
+    position: fixed; inset: 0; background: var(--page); z-index: 100;
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  #setupNotice .box, #loadingOverlay .box {
+    max-width: 480px; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px; text-align: left;
+  }
+  #setupNotice code { background: var(--gridline); padding: 1px 5px; border-radius: 4px; }
+
+  @media (max-width: 480px) {
+    form.add-form { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loadingOverlay" style="display:flex;">
+  <div class="box">
+    <h2 style="margin-top:0;">Connecting…</h2>
+    <p>Loading your shared family data.</p>
+  </div>
+</div>
+
+<div id="setupNotice">
+  <div class="box">
+    <h2 style="margin-top:0;">Setup isn't finished yet</h2>
+    <p>This page needs a Firebase project connected before it can sync data. Open <code>index.html</code>
+    in this repo and replace the <code>firebaseConfig</code> placeholder near the top of the script with the config
+    from your Firebase project (Project settings → Your apps → Web app).</p>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <header>
+    <h1>Family Expense Tracker</h1>
+    <div class="header-actions">
+      <button id="themeToggle" title="Toggle dark mode">🌓</button>
+      <button id="settingsBtn">Names</button>
+      <button id="switchFamilyBtn">Switch passcode</button>
+      <button id="exportJsonBtn">Export backup</button>
+      <button id="exportCsvBtn">Export CSV</button>
+      <button id="importBtn">Import backup</button>
+      <input type="file" id="importFile" accept="application/json">
+    </div>
+  </header>
+
+  <div class="month-nav">
+    <button id="prevMonth">‹</button>
+    <div class="label" id="monthLabel"></div>
+    <button id="nextMonth">›</button>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-tile">
+      <div class="tile-label">Income</div>
+      <div class="tile-value good" id="statIncome">$0.00</div>
+    </div>
+    <div class="stat-tile">
+      <div class="tile-label">Expenses</div>
+      <div class="tile-value bad" id="statExpense">$0.00</div>
+    </div>
+    <div class="stat-tile">
+      <div class="tile-label">Net</div>
+      <div class="tile-value" id="statNet">$0.00</div>
+    </div>
+    <div class="stat-tile">
+      <div class="tile-label">Settle-up (shared expenses)</div>
+      <div class="tile-value" id="statSettle" style="font-size:14px;">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0; font-size:15px;">Add a transaction</h2>
+    <form class="add-form" id="addForm">
+      <div class="full type-toggle">
+        <button type="button" class="active expense" data-type="expense" id="typeExpenseBtn">Expense</button>
+        <button type="button" class="income" data-type="income" id="typeIncomeBtn">Income</button>
+      </div>
+      <div>
+        <label>Date</label>
+        <input type="date" id="fDate" required>
+      </div>
+      <div>
+        <label>Amount</label>
+        <input type="number" id="fAmount" step="0.01" min="0" placeholder="0.00" required>
+      </div>
+      <div class="full">
+        <label>Description</label>
+        <input type="text" id="fDesc" placeholder="e.g. Grocery run at Tesco">
+      </div>
+      <div id="categoryField">
+        <label>Category</label>
+        <select id="fCategory"></select>
+      </div>
+      <div>
+        <label>Paid by</label>
+        <select id="fPaidBy"></select>
+      </div>
+      <div class="full checkbox-row" id="sharedField">
+        <input type="checkbox" id="fShared" checked>
+        <label style="margin:0;">Shared expense (split 50/50 between both of you)</label>
+      </div>
+      <div class="full">
+        <button type="submit" class="primary" style="width:100%;">Add transaction</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0; font-size:15px;">Spending by category</h2>
+    <div id="categoryBreakdown"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0; font-size:15px;">Transactions this month</h2>
+    <div style="overflow-x:auto;">
+      <table id="txTable">
+        <thead>
+          <tr>
+            <th>Date</th><th>Description</th><th>Category</th><th>Paid by</th><th>Shared</th><th style="text-align:right;">Amount</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="txBody"></tbody>
+      </table>
+      <div class="empty-state" id="emptyState" style="display:none;">No transactions yet for this month.</div>
+    </div>
+  </div>
+
+  <footer>Data syncs live between everyone who enters the same shared passcode. Use "Export backup" for an extra local copy any time.</footer>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot,
+    enableIndexedDbPersistence
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  // ---------------------------------------------------------------------
+  // PASTE YOUR FIREBASE CONFIG HERE
+  // Firebase console -> Project settings -> Your apps -> Web app (</>)
+  // This object is NOT a secret - it's meant to be public in client code.
+  // Access control is enforced by the Firestore security rules instead.
+  // ---------------------------------------------------------------------
+  const firebaseConfig = {
+    apiKey: "REPLACE_ME",
+    authDomain: "REPLACE_ME",
+    projectId: "REPLACE_ME",
+    storageBucket: "REPLACE_ME",
+    messagingSenderId: "REPLACE_ME",
+    appId: "REPLACE_ME",
+  };
+
+  if (firebaseConfig.apiKey === "REPLACE_ME") {
+    document.getElementById("loadingOverlay").style.display = "none";
+    document.getElementById("setupNotice").style.display = "flex";
+    throw new Error("Firebase config not set up yet.");
+  }
+
+  const PASSCODE_KEY = "familyExpenseTracker.passcode";
+  const THEME_KEY = "familyExpenseTracker.theme";
+
+  const EXPENSE_CATEGORIES = [
+    { key: "mortgage", label: "Mortgage / Rent", color: "var(--series-1)" },
+    { key: "utilities", label: "Utilities", color: "var(--series-2)" },
+    { key: "grocery", label: "Grocery", color: "var(--series-3)" },
+    { key: "school", label: "School & Kids", color: "var(--series-4)" },
+    { key: "fuel", label: "Fuel & Transport", color: "var(--series-5)" },
+    { key: "health", label: "Healthcare", color: "var(--series-6)" },
+    { key: "leisure", label: "Dining & Leisure", color: "var(--series-7)" },
+    { key: "other", label: "Other", color: "var(--series-8)" },
+  ];
+  const CATEGORY_MAP = Object.fromEntries(EXPENSE_CATEGORIES.map(c => [c.key, c]));
+
+  const $ = (id) => document.getElementById(id);
+  const fmtMoney = (n) => (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2);
+  const monthKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function todayStr() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  async function sha256Hex(message) {
+    const data = new TextEncoder().encode(message);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  function getPasscode() {
+    let p = localStorage.getItem(PASSCODE_KEY);
+    while (!p) {
+      const entered = window.prompt(
+        "Enter your shared family passcode (agree on one with your partner - use the exact same passcode on both devices):"
+      );
+      if (entered && entered.trim()) p = entered.trim();
+    }
+    localStorage.setItem(PASSCODE_KEY, p);
+    return p;
+  }
+
+  const state = { settings: { me: "Me", wife: "Wife" }, transactions: [] };
+  let viewDate = new Date();
+  viewDate.setDate(1);
+
+  async function main() {
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    try { await enableIndexedDbPersistence(db); } catch (e) { /* multiple tabs open - fine, sync still works */ }
+
+    const passcode = getPasscode();
+    const familyId = await sha256Hex(passcode);
+    const txCol = collection(db, "families", familyId, "transactions");
+    const settingsRef = doc(db, "families", familyId, "meta", "settings");
+
+    let txLoaded = false, settingsLoaded = false;
+    function maybeHideOverlay() {
+      if (txLoaded && settingsLoaded) $("loadingOverlay").style.display = "none";
+    }
+
+    onSnapshot(txCol, (snapshot) => {
+      state.transactions = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      txLoaded = true;
+      maybeHideOverlay();
+      render();
+    }, (err) => {
+      alert("Could not connect to the shared database: " + err.message);
+    });
+
+    onSnapshot(settingsRef, (snap) => {
+      if (snap.exists()) state.settings = snap.data();
+      settingsLoaded = true;
+      populateSelects();
+      maybeHideOverlay();
+      render();
+    });
+
+    populateSelects();
+    setType("expense");
+    $("fDate").value = todayStr();
+
+    function populateSelects() {
+      const catSel = $("fCategory");
+      catSel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.key}">${c.label}</option>`).join("");
+      const paidSel = $("fPaidBy");
+      paidSel.innerHTML =
+        `<option value="me">${escapeHtml(state.settings.me)}</option>` +
+        `<option value="wife">${escapeHtml(state.settings.wife)}</option>`;
+    }
+
+    function currentMonthTransactions() {
+      const key = monthKey(viewDate);
+      return state.transactions.filter(t => t.date.slice(0, 7) === key);
+    }
+
+    function render() {
+      $("monthLabel").textContent = viewDate.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      const txs = currentMonthTransactions().slice().sort((a, b) => a.date < b.date ? 1 : -1);
+
+      const income = txs.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0);
+      const expense = txs.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+      const net = income - expense;
+
+      $("statIncome").textContent = fmtMoney(income);
+      $("statExpense").textContent = fmtMoney(expense);
+      const netEl = $("statNet");
+      netEl.textContent = fmtMoney(net);
+      netEl.className = "tile-value " + (net >= 0 ? "good" : "bad");
+
+      const shared = txs.filter(t => t.type === "expense" && t.shared);
+      const sharedTotal = shared.reduce((s, t) => s + t.amount, 0);
+      const paidByMe = shared.filter(t => t.paidBy === "me").reduce((s, t) => s + t.amount, 0);
+      const fairShare = sharedTotal / 2;
+      const netForMe = paidByMe - fairShare;
+      const settleEl = $("statSettle");
+      if (Math.abs(netForMe) < 0.005) {
+        settleEl.textContent = sharedTotal > 0 ? "All settled up" : "—";
+      } else if (netForMe > 0) {
+        settleEl.innerHTML = `${escapeHtml(state.settings.wife)} owes ${escapeHtml(state.settings.me)} <strong>${fmtMoney(netForMe)}</strong>`;
+      } else {
+        settleEl.innerHTML = `${escapeHtml(state.settings.me)} owes ${escapeHtml(state.settings.wife)} <strong>${fmtMoney(-netForMe)}</strong>`;
+      }
+
+      renderCategoryBreakdown(txs);
+      renderTable(txs);
+    }
+
+    function renderCategoryBreakdown(txs) {
+      const byCategory = {};
+      txs.filter(t => t.type === "expense").forEach(t => {
+        byCategory[t.category] = (byCategory[t.category] || 0) + t.amount;
+      });
+      const entries = EXPENSE_CATEGORIES
+        .map(c => ({ ...c, amount: byCategory[c.key] || 0 }))
+        .filter(c => c.amount > 0)
+        .sort((a, b) => b.amount - a.amount);
+
+      const container = $("categoryBreakdown");
+      if (entries.length === 0) {
+        container.innerHTML = '<div class="empty-state">No expenses recorded yet this month.</div>';
+        return;
+      }
+      const max = entries[0].amount;
+      container.innerHTML = entries.map(c => `
+        <div class="bar-row">
+          <div class="bar-label">
+            <span>${escapeHtml(c.label)}</span>
+            <span style="font-variant-numeric: tabular-nums;">${fmtMoney(c.amount)}</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${(c.amount / max * 100).toFixed(1)}%; background:${c.color};"></div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderTable(txs) {
+      const body = $("txBody");
+      $("emptyState").style.display = txs.length === 0 ? "block" : "none";
+      body.innerHTML = txs.map(t => {
+        const cat = t.type === "expense" ? (CATEGORY_MAP[t.category]?.label || t.category) : "Income";
+        const pill = t.type === "expense"
+          ? `<span class="pill" style="background:${CATEGORY_MAP[t.category]?.color || "#999"}">${escapeHtml(cat)}</span>`
+          : `<span class="pill" style="background:var(--good)">Income</span>`;
+        const paidBy = t.paidBy === "me" ? state.settings.me : state.settings.wife;
+        return `
+          <tr>
+            <td>${t.date}</td>
+            <td>${escapeHtml(t.description || "")}</td>
+            <td>${pill}</td>
+            <td>${escapeHtml(paidBy)}</td>
+            <td>${t.type === "expense" ? (t.shared ? "Yes" : "No") : "—"}</td>
+            <td class="amount ${t.type}">${t.type === "expense" ? "-" : "+"}${fmtMoney(t.amount)}</td>
+            <td><div class="row-actions"><button class="small danger" data-del="${t.id}">Delete</button></div></td>
+          </tr>
+        `;
+      }).join("");
+
+      body.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-del");
+          if (confirm("Delete this transaction?")) {
+            deleteDoc(doc(txCol, id));
+          }
+        });
+      });
+    }
+
+    let currentType = "expense";
+    function setType(type) {
+      currentType = type;
+      $("typeExpenseBtn").classList.toggle("active", type === "expense");
+      $("typeIncomeBtn").classList.toggle("active", type === "income");
+      $("categoryField").style.display = type === "expense" ? "block" : "none";
+      $("sharedField").style.display = type === "expense" ? "flex" : "none";
+    }
+    $("typeExpenseBtn").addEventListener("click", () => setType("expense"));
+    $("typeIncomeBtn").addEventListener("click", () => setType("income"));
+
+    $("addForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const amount = parseFloat($("fAmount").value);
+      if (!amount || amount <= 0) return;
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const tx = {
+        date: $("fDate").value,
+        description: $("fDesc").value.trim(),
+        type: currentType,
+        category: currentType === "expense" ? $("fCategory").value : "income",
+        amount: amount,
+        paidBy: $("fPaidBy").value,
+        shared: currentType === "expense" ? $("fShared").checked : false,
+      };
+      setDoc(doc(txCol, id), tx);
+      $("addForm").reset();
+      $("fDate").value = todayStr();
+      setType("expense");
+    });
+
+    $("prevMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() - 1); render(); });
+    $("nextMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() + 1); render(); });
+
+    $("settingsBtn").addEventListener("click", () => {
+      const me = prompt("Your name:", state.settings.me);
+      if (me === null) return;
+      const wife = prompt("Your partner's name:", state.settings.wife);
+      if (wife === null) return;
+      setDoc(settingsRef, { me: me.trim() || "Me", wife: wife.trim() || "Wife" }, { merge: true });
+    });
+
+    $("switchFamilyBtn").addEventListener("click", () => {
+      if (confirm("Switch to a different shared passcode? This device will stop syncing with the current data until you enter a passcode again.")) {
+        localStorage.removeItem(PASSCODE_KEY);
+        location.reload();
+      }
+    });
+
+    $("exportJsonBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      downloadBlob(blob, `family-expenses-backup-${todayStr()}.json`);
+    });
+
+    $("exportCsvBtn").addEventListener("click", () => {
+      const rows = [["Date", "Description", "Type", "Category", "Paid by", "Shared", "Amount"]];
+      state.transactions.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(t => {
+        rows.push([
+          t.date,
+          t.description || "",
+          t.type,
+          t.type === "expense" ? (CATEGORY_MAP[t.category]?.label || t.category) : "Income",
+          t.paidBy === "me" ? state.settings.me : state.settings.wife,
+          t.type === "expense" ? (t.shared ? "Yes" : "No") : "",
+          t.amount.toFixed(2),
+        ]);
+      });
+      const csv = rows.map(r => r.map(csvEscape).join(",")).join("\r\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      downloadBlob(blob, `family-expenses-${todayStr()}.csv`);
+    });
+
+    function csvEscape(v) {
+      const s = String(v);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    $("importBtn").addEventListener("click", () => $("importFile").click());
+    $("importFile").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const incoming = JSON.parse(reader.result);
+          if (!incoming || !Array.isArray(incoming.transactions)) throw new Error("Invalid file");
+          const existingIds = new Set(state.transactions.map(t => t.id));
+          let added = 0;
+          for (const t of incoming.transactions) {
+            if (t && t.id && !existingIds.has(t.id)) {
+              const { id, ...data } = t;
+              await setDoc(doc(txCol, id), data);
+              existingIds.add(id);
+              added++;
+            }
+          }
+          if (incoming.settings && confirm("Also import the names from this backup?")) {
+            await setDoc(settingsRef, incoming.settings, { merge: true });
+          }
+          alert(`Imported ${added} new transaction(s).`);
+        } catch (err) {
+          alert("Could not read that file. Make sure it's a backup exported from this app.");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+  }
+
+  function applyTheme(theme) {
+    if (theme) document.documentElement.setAttribute("data-theme", theme);
+    else document.documentElement.removeAttribute("data-theme");
+  }
+  const savedTheme = localStorage.getItem(THEME_KEY);
+  if (savedTheme) applyTheme(savedTheme);
+  $("themeToggle").addEventListener("click", () => {
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const current = document.documentElement.getAttribute("data-theme") || (prefersDark ? "dark" : "light");
+    const next = current === "dark" ? "light" : "dark";
+    applyTheme(next);
+    localStorage.setItem(THEME_KEY, next);
+  });
+
+  main();
+</script>
+</body>
+</html>
