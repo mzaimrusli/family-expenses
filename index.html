@@ -311,6 +311,11 @@
   </div>
 
   <div class="card">
+    <h2 style="margin-top:0; font-size:15px;">Last 6 months</h2>
+    <div id="trendList"></div>
+  </div>
+
+  <div class="card">
     <h2 style="margin-top:0; font-size:15px;">Debts</h2>
     <div class="stat-tile" style="margin-bottom:12px;">
       <div class="tile-label">Total owed</div>
@@ -423,6 +428,8 @@
       txLoaded = true;
       maybeHideOverlay();
       render();
+      renderFixedExpenses();
+      renderTrend();
     }, (err) => {
       alert("Could not connect to the shared database: " + err.message);
     });
@@ -560,6 +567,41 @@
       });
     }
 
+    function renderTrend() {
+      const container = $("trendList");
+      const months = [];
+      const now = new Date();
+      for (let i = 5; i >= 0; i--) {
+        months.push(new Date(now.getFullYear(), now.getMonth() - i, 1));
+      }
+      const data = months.map(d => {
+        const key = monthKey(d);
+        const txs = state.transactions.filter(t => t.date.slice(0, 7) === key);
+        const income = txs.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0);
+        const expense = txs.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+        return { label: d.toLocaleDateString(undefined, { month: "short", year: "numeric" }), income, expense, net: income - expense };
+      });
+      const maxVal = Math.max(1, ...data.flatMap(m => [m.income, m.expense]));
+      container.innerHTML = data.map(m => `
+        <div class="bar-row">
+          <div class="bar-label">
+            <span style="font-weight:600;">${escapeHtml(m.label)}</span>
+            <span style="color:${m.net >= 0 ? "var(--good)" : "var(--critical)"};">Net ${fmtMoney(m.net)}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; margin-bottom:3px;">
+            <span style="font-size:11px; color:var(--text-secondary); width:56px; flex-shrink:0;">Income</span>
+            <div class="bar-track" style="flex:1;"><div class="bar-fill" style="width:${(m.income / maxVal * 100).toFixed(1)}%; background:var(--good);"></div></div>
+            <span style="font-size:12px; width:72px; text-align:right; flex-shrink:0;">${fmtMoney(m.income)}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11px; color:var(--text-secondary); width:56px; flex-shrink:0;">Expenses</span>
+            <div class="bar-track" style="flex:1;"><div class="bar-fill" style="width:${(m.expense / maxVal * 100).toFixed(1)}%; background:var(--critical);"></div></div>
+            <span style="font-size:12px; width:72px; text-align:right; flex-shrink:0;">${fmtMoney(m.expense)}</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
     function renderDebts() {
       const total = state.debts.reduce((s, d) => s + d.balance, 0);
       $("statTotalDebt").textContent = fmtMoney(total);
@@ -626,17 +668,27 @@
       $("debtForm").reset();
     });
 
+    function isFixedExpensePaidThisMonth(feId) {
+      const key = monthKey(new Date());
+      return state.transactions.some(t => t.fixedExpenseId === feId && t.date.slice(0, 7) === key);
+    }
+
     function renderFixedExpenses() {
       const container = $("fixedExpenseList");
       if (state.fixedExpenses.length === 0) {
         container.innerHTML = '<div class="empty-state">No fixed expenses added yet.</div>';
         return;
       }
-      container.innerHTML = state.fixedExpenses.map(fe => `
+      container.innerHTML = state.fixedExpenses.map(fe => {
+        const paid = isFixedExpensePaidThisMonth(fe.id);
+        const statusHtml = paid
+          ? '<span style="color:var(--good); font-weight:600;">· Paid this month</span>'
+          : '<span style="color:var(--text-secondary);">· Not paid yet this month</span>';
+        return `
         <div class="list-row">
           <div class="list-main">
             <div class="list-title">${escapeHtml(fe.label)}</div>
-            <div class="list-sub">${escapeHtml(CATEGORY_MAP[fe.category]?.label || fe.category)}</div>
+            <div class="list-sub">${escapeHtml(CATEGORY_MAP[fe.category]?.label || fe.category)} ${statusHtml}</div>
           </div>
           <div class="list-amount">${fmtMoney(fe.amount)}</div>
           <div class="list-actions">
@@ -644,7 +696,8 @@
             <button class="small danger" data-del-fe="${fe.id}">Delete</button>
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
 
       container.querySelectorAll("[data-use-fe]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -654,6 +707,7 @@
           $("fCategory").value = fe.category;
           $("fDesc").value = fe.label;
           $("fAmount").value = fe.amount;
+          currentFixedExpenseId = fe.id;
           $("addForm").scrollIntoView({ behavior: "smooth", block: "center" });
           $("fAmount").focus();
           $("fAmount").select();
@@ -680,6 +734,7 @@
 
     let currentType = "expense";
     let editingTxId = null;
+    let currentFixedExpenseId = null;
     function setType(type) {
       currentType = type;
       $("typeExpenseBtn").classList.toggle("active", type === "expense");
@@ -692,6 +747,7 @@
 
     function resetAddForm() {
       editingTxId = null;
+      currentFixedExpenseId = null;
       $("addForm").reset();
       $("fDate").value = todayStr();
       setType("expense");
@@ -701,6 +757,7 @@
 
     function startEditTx(t) {
       editingTxId = t.id;
+      currentFixedExpenseId = t.fixedExpenseId || null;
       setType(t.type);
       $("fDate").value = t.date;
       $("fDesc").value = t.description || "";
@@ -730,6 +787,7 @@
         amount: amount,
         paidBy: $("fPaidBy").value,
         shared: currentType === "expense" ? $("fShared").checked : false,
+        fixedExpenseId: currentFixedExpenseId || null,
       };
       const id = editingTxId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
       setDoc(doc(txCol, id), tx);
@@ -792,6 +850,20 @@
       URL.revokeObjectURL(url);
     }
 
+    async function importCollection(col, items, existingArr) {
+      const existingIds = new Set(existingArr.map(x => x.id));
+      let added = 0;
+      for (const item of items) {
+        if (item && item.id && !existingIds.has(item.id)) {
+          const { id, ...data } = item;
+          await setDoc(doc(col, id), data);
+          existingIds.add(id);
+          added++;
+        }
+      }
+      return added;
+    }
+
     $("importBtn").addEventListener("click", () => $("importFile").click());
     $("importFile").addEventListener("change", (e) => {
       const file = e.target.files[0];
@@ -801,20 +873,15 @@
         try {
           const incoming = JSON.parse(reader.result);
           if (!incoming || !Array.isArray(incoming.transactions)) throw new Error("Invalid file");
-          const existingIds = new Set(state.transactions.map(t => t.id));
-          let added = 0;
-          for (const t of incoming.transactions) {
-            if (t && t.id && !existingIds.has(t.id)) {
-              const { id, ...data } = t;
-              await setDoc(doc(txCol, id), data);
-              existingIds.add(id);
-              added++;
-            }
-          }
+          const txAdded = await importCollection(txCol, incoming.transactions, state.transactions);
+          const debtsAdded = Array.isArray(incoming.debts)
+            ? await importCollection(debtsCol, incoming.debts, state.debts) : 0;
+          const feAdded = Array.isArray(incoming.fixedExpenses)
+            ? await importCollection(feCol, incoming.fixedExpenses, state.fixedExpenses) : 0;
           if (incoming.settings && confirm("Also import the names from this backup?")) {
             await setDoc(settingsRef, incoming.settings, { merge: true });
           }
-          alert(`Imported ${added} new transaction(s).`);
+          alert(`Imported ${txAdded} transaction(s), ${debtsAdded} debt(s), ${feAdded} fixed expense(s).`);
         } catch (err) {
           alert("Could not read that file. Make sure it's a backup exported from this app.");
         }
