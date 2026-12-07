@@ -133,8 +133,6 @@
   .type-toggle button { flex: 1; }
   .type-toggle button.active.expense { background: var(--series-8); color: #fff; border-color: transparent; }
   .type-toggle button.active.income { background: var(--good); color: #fff; border-color: transparent; }
-  .checkbox-row { display: flex; align-items: center; gap: 8px; }
-  .checkbox-row input { width: auto; }
 
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--gridline); }
@@ -246,10 +244,6 @@
       <div class="tile-label">Net</div>
       <div class="tile-value" id="statNet">$0.00</div>
     </div>
-    <div class="stat-tile">
-      <div class="tile-label">Settle-up (shared expenses)</div>
-      <div class="tile-value" id="statSettle" style="font-size:14px;">—</div>
-    </div>
   </div>
 
   <div class="card">
@@ -290,10 +284,6 @@
         <label>Paid by</label>
         <select id="fPaidBy"></select>
       </div>
-      <div class="full checkbox-row" id="sharedField">
-        <input type="checkbox" id="fShared" checked>
-        <label style="margin:0;">Shared expense (split 50/50 between both of you)</label>
-      </div>
       <div class="full">
         <label>Receipt (optional)</label>
         <input type="file" id="fReceipt" accept="image/*" capture="environment">
@@ -321,7 +311,7 @@
       <table id="txTable">
         <thead>
           <tr>
-            <th>Date</th><th>Description</th><th>Category</th><th>Paid by</th><th>Shared</th><th style="text-align:right;">Amount</th><th></th>
+            <th>Date</th><th>Description</th><th>Category</th><th>Paid by</th><th style="text-align:right;">Amount</th><th></th>
           </tr>
         </thead>
         <tbody id="txBody"></tbody>
@@ -539,20 +529,6 @@
       netEl.textContent = fmtMoney(net);
       netEl.className = "tile-value " + (net >= 0 ? "good" : "bad");
 
-      const shared = txs.filter(t => t.type === "expense" && t.shared);
-      const sharedTotal = shared.reduce((s, t) => s + t.amount, 0);
-      const paidByMe = shared.filter(t => t.paidBy === "me").reduce((s, t) => s + t.amount, 0);
-      const fairShare = sharedTotal / 2;
-      const netForMe = paidByMe - fairShare;
-      const settleEl = $("statSettle");
-      if (Math.abs(netForMe) < 0.005) {
-        settleEl.textContent = sharedTotal > 0 ? "All settled up" : "—";
-      } else if (netForMe > 0) {
-        settleEl.innerHTML = `${escapeHtml(state.settings.wife)} owes ${escapeHtml(state.settings.me)} <strong>${fmtMoney(netForMe)}</strong>`;
-      } else {
-        settleEl.innerHTML = `${escapeHtml(state.settings.me)} owes ${escapeHtml(state.settings.wife)} <strong>${fmtMoney(-netForMe)}</strong>`;
-      }
-
       renderCategoryBreakdown(txs);
       renderTable(txs);
     }
@@ -601,7 +577,6 @@
             <td>${escapeHtml(t.description || "")}</td>
             <td>${pill}</td>
             <td>${escapeHtml(paidBy)}</td>
-            <td>${t.type === "expense" ? (t.shared ? "Yes" : "No") : "—"}</td>
             <td class="amount ${t.type}">${t.type === "expense" ? "-" : "+"}${fmtMoney(t.amount)}</td>
             <td><div class="row-actions">${t.receipt ? `<button class="small" data-view-receipt="${t.id}" title="View receipt">🧾</button>` : ""}<button class="small" data-edit="${t.id}">Edit</button><button class="small danger" data-del="${t.id}">Delete</button></div></td>
           </tr>
@@ -842,7 +817,6 @@
       $("typeExpenseBtn").classList.toggle("active", type === "expense");
       $("typeIncomeBtn").classList.toggle("active", type === "income");
       $("categoryField").style.display = type === "expense" ? "block" : "none";
-      $("sharedField").style.display = type === "expense" ? "flex" : "none";
     }
     $("typeExpenseBtn").addEventListener("click", () => setType("expense"));
     $("typeIncomeBtn").addEventListener("click", () => setType("income"));
@@ -871,7 +845,6 @@
       $("fPaidBy").value = t.paidBy;
       if (t.type === "expense") {
         $("fCategory").value = t.category;
-        $("fShared").checked = !!t.shared;
       }
       $("addFormSubmitBtn").textContent = "Save changes";
       $("cancelEditBtn").style.display = "inline-block";
@@ -894,7 +867,6 @@
         category: currentType === "expense" ? $("fCategory").value : "income",
         amount: amount,
         paidBy: $("fPaidBy").value,
-        shared: currentType === "expense" ? $("fShared").checked : false,
         fixedExpenseId: currentFixedExpenseId || null,
         receipt: currentReceipt || null,
       };
@@ -927,7 +899,7 @@
     });
 
     $("exportCsvBtn").addEventListener("click", () => {
-      const rows = [["Date", "Description", "Type", "Category", "Paid by", "Shared", "Amount"]];
+      const rows = [["Date", "Description", "Type", "Category", "Paid by", "Amount"]];
       state.transactions.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(t => {
         rows.push([
           t.date,
@@ -935,7 +907,6 @@
           t.type,
           t.type === "expense" ? (CATEGORY_MAP[t.category]?.label || t.category) : "Income",
           t.paidBy === "me" ? state.settings.me : state.settings.wife,
-          t.type === "expense" ? (t.shared ? "Yes" : "No") : "",
           t.amount.toFixed(2),
         ]);
       });
