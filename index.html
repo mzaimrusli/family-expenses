@@ -178,12 +178,23 @@
   }
   #setupNotice code { background: var(--gridline); padding: 1px 5px; border-radius: 4px; }
 
+  #receiptLightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 200;
+    display: none; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out;
+  }
+  #receiptLightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+  .receipt-preview { max-width: 140px; max-height: 140px; border-radius: 6px; border: 1px solid var(--border); display: block; }
+
   @media (max-width: 480px) {
     form.add-form { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
+
+<div id="receiptLightbox">
+  <img id="receiptLightboxImg" src="" alt="Receipt">
+</div>
 
 <div id="loadingOverlay" style="display:flex;">
   <div class="box">
@@ -282,6 +293,15 @@
       <div class="full checkbox-row" id="sharedField">
         <input type="checkbox" id="fShared" checked>
         <label style="margin:0;">Shared expense (split 50/50 between both of you)</label>
+      </div>
+      <div class="full">
+        <label>Receipt (optional)</label>
+        <input type="file" id="fReceipt" accept="image/*" capture="environment">
+        <div id="receiptStatus" style="font-size:12px; color:var(--text-secondary); margin-top:4px;"></div>
+        <div id="receiptPreviewWrap" style="margin-top:8px; display:none;">
+          <img id="receiptPreview" class="receipt-preview" src="" alt="Receipt preview">
+          <button type="button" class="small danger" id="removeReceiptBtn" style="margin-top:6px;">Remove receipt</button>
+        </div>
       </div>
       <div class="full" style="display:flex; gap:8px;">
         <button type="submit" class="primary" id="addFormSubmitBtn" style="flex:1;">Add transaction</button>
@@ -400,6 +420,44 @@
     }
     localStorage.setItem(PASSCODE_KEY, p);
     return p;
+  }
+
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => { resolve(img); URL.revokeObjectURL(url); };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+
+  async function compressImageToDataUrl(file, maxDim = 1400, maxLen = 650000) {
+    const img = await loadImageFromFile(file);
+    let width = img.naturalWidth, height = img.naturalHeight;
+    const scale = Math.min(1, maxDim / Math.max(width, height));
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    let dataUrl, quality;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      canvas.width = width;
+      canvas.height = height;
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      quality = 0.7;
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+      while (dataUrl.length > maxLen && quality > 0.3) {
+        quality -= 0.15;
+        dataUrl = canvas.toDataURL("image/jpeg", quality);
+      }
+      if (dataUrl.length <= maxLen) break;
+      width = Math.round(width * 0.75);
+      height = Math.round(height * 0.75);
+    }
+    return dataUrl;
   }
 
   const state = { settings: { me: "Me", wife: "Wife" }, transactions: [], debts: [], fixedExpenses: [] };
@@ -545,10 +603,21 @@
             <td>${escapeHtml(paidBy)}</td>
             <td>${t.type === "expense" ? (t.shared ? "Yes" : "No") : "—"}</td>
             <td class="amount ${t.type}">${t.type === "expense" ? "-" : "+"}${fmtMoney(t.amount)}</td>
-            <td><div class="row-actions"><button class="small" data-edit="${t.id}">Edit</button><button class="small danger" data-del="${t.id}">Delete</button></div></td>
+            <td><div class="row-actions">${t.receipt ? `<button class="small" data-view-receipt="${t.id}" title="View receipt">🧾</button>` : ""}<button class="small" data-edit="${t.id}">Edit</button><button class="small danger" data-del="${t.id}">Delete</button></div></td>
           </tr>
         `;
       }).join("");
+
+      body.querySelectorAll("[data-view-receipt]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-view-receipt");
+          const t = state.transactions.find(x => x.id === id);
+          if (t && t.receipt) {
+            $("receiptLightboxImg").src = t.receipt;
+            $("receiptLightbox").style.display = "flex";
+          }
+        });
+      });
 
       body.querySelectorAll("[data-del]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -735,6 +804,39 @@
     let currentType = "expense";
     let editingTxId = null;
     let currentFixedExpenseId = null;
+    let currentReceipt = null;
+
+    function showReceiptPreview(dataUrl) {
+      if (dataUrl) {
+        $("receiptPreview").src = dataUrl;
+        $("receiptPreviewWrap").style.display = "block";
+      } else {
+        $("receiptPreview").src = "";
+        $("receiptPreviewWrap").style.display = "none";
+      }
+    }
+
+    $("fReceipt").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      $("receiptStatus").textContent = "Processing image…";
+      try {
+        currentReceipt = await compressImageToDataUrl(file);
+        showReceiptPreview(currentReceipt);
+        $("receiptStatus").textContent = "";
+      } catch (err) {
+        $("receiptStatus").textContent = "Could not read that image, try another photo.";
+        currentReceipt = null;
+        showReceiptPreview(null);
+      }
+      $("fReceipt").value = "";
+    });
+
+    $("removeReceiptBtn").addEventListener("click", () => {
+      currentReceipt = null;
+      showReceiptPreview(null);
+    });
+
     function setType(type) {
       currentType = type;
       $("typeExpenseBtn").classList.toggle("active", type === "expense");
@@ -748,16 +850,20 @@
     function resetAddForm() {
       editingTxId = null;
       currentFixedExpenseId = null;
+      currentReceipt = null;
       $("addForm").reset();
       $("fDate").value = todayStr();
       setType("expense");
       $("addFormSubmitBtn").textContent = "Add transaction";
       $("cancelEditBtn").style.display = "none";
+      $("receiptStatus").textContent = "";
+      showReceiptPreview(null);
     }
 
     function startEditTx(t) {
       editingTxId = t.id;
       currentFixedExpenseId = t.fixedExpenseId || null;
+      currentReceipt = t.receipt || null;
       setType(t.type);
       $("fDate").value = t.date;
       $("fDesc").value = t.description || "";
@@ -769,6 +875,8 @@
       }
       $("addFormSubmitBtn").textContent = "Save changes";
       $("cancelEditBtn").style.display = "inline-block";
+      $("receiptStatus").textContent = "";
+      showReceiptPreview(currentReceipt);
       $("addForm").scrollIntoView({ behavior: "smooth", block: "center" });
       $("fAmount").focus();
     }
@@ -788,6 +896,7 @@
         paidBy: $("fPaidBy").value,
         shared: currentType === "expense" ? $("fShared").checked : false,
         fixedExpenseId: currentFixedExpenseId || null,
+        receipt: currentReceipt || null,
       };
       const id = editingTxId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
       setDoc(doc(txCol, id), tx);
@@ -893,6 +1002,10 @@
     populateSelects();
     resetAddForm();
   }
+
+  document.getElementById("receiptLightbox").addEventListener("click", () => {
+    document.getElementById("receiptLightbox").style.display = "none";
+  });
 
   function applyTheme(theme) {
     if (theme) document.documentElement.setAttribute("data-theme", theme);
