@@ -151,6 +151,20 @@
   .bar-track { background: var(--gridline); border-radius: 4px; height: 10px; overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 4px; }
 
+  .list-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--gridline); }
+  .list-row:last-child { border-bottom: none; }
+  .list-row .list-main { flex: 1; min-width: 0; }
+  .list-row .list-title { font-weight: 500; }
+  .list-row .list-sub { font-size: 12px; color: var(--text-secondary); }
+  .list-row .list-amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .list-row .list-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+
+  .inline-form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; margin-top: 12px; }
+  .inline-form.four { grid-template-columns: 2fr 1fr 1fr auto; }
+  @media (max-width: 480px) {
+    .inline-form, .inline-form.four { grid-template-columns: 1fr; }
+  }
+
   footer { text-align: center; color: var(--text-secondary); font-size: 12px; margin-top: 24px; }
   #importFile { display: none; }
 
@@ -228,6 +242,17 @@
   </div>
 
   <div class="card">
+    <h2 style="margin-top:0; font-size:15px;">Fixed expenses</h2>
+    <div id="fixedExpenseList"></div>
+    <form class="inline-form four" id="fixedExpenseForm">
+      <input type="text" id="feLabel" placeholder="e.g. Mortgage" required>
+      <select id="feCategory"></select>
+      <input type="number" id="feAmount" step="0.01" min="0" placeholder="Amount" required>
+      <button type="submit" class="primary">Add</button>
+    </form>
+  </div>
+
+  <div class="card">
     <h2 style="margin-top:0; font-size:15px;">Add a transaction</h2>
     <form class="add-form" id="addForm">
       <div class="full type-toggle">
@@ -282,6 +307,20 @@
       </table>
       <div class="empty-state" id="emptyState" style="display:none;">No transactions yet for this month.</div>
     </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0; font-size:15px;">Debts</h2>
+    <div class="stat-tile" style="margin-bottom:12px;">
+      <div class="tile-label">Total owed</div>
+      <div class="tile-value bad" id="statTotalDebt">$0.00</div>
+    </div>
+    <div id="debtList"></div>
+    <form class="inline-form" id="debtForm">
+      <input type="text" id="dName" placeholder="e.g. Credit Card, Dad" required>
+      <input type="number" id="dBalance" step="0.01" min="0" placeholder="Balance owed" required>
+      <button type="submit" class="primary">Add</button>
+    </form>
   </div>
 
   <footer>Data syncs live between everyone who enters the same shared passcode. Use "Export backup" for an extra local copy any time.</footer>
@@ -357,7 +396,7 @@
     return p;
   }
 
-  const state = { settings: { me: "Me", wife: "Wife" }, transactions: [] };
+  const state = { settings: { me: "Me", wife: "Wife" }, transactions: [], debts: [], fixedExpenses: [] };
   let viewDate = new Date();
   viewDate.setDate(1);
 
@@ -370,6 +409,8 @@
     const familyId = await sha256Hex(passcode);
     const txCol = collection(db, "families", familyId, "transactions");
     const settingsRef = doc(db, "families", familyId, "meta", "settings");
+    const debtsCol = collection(db, "families", familyId, "debts");
+    const feCol = collection(db, "families", familyId, "fixedExpenses");
 
     let txLoaded = false, settingsLoaded = false;
     function maybeHideOverlay() {
@@ -393,9 +434,20 @@
       render();
     });
 
+    onSnapshot(debtsCol, (snapshot) => {
+      state.debts = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderDebts();
+    });
+
+    onSnapshot(feCol, (snapshot) => {
+      state.fixedExpenses = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderFixedExpenses();
+    });
+
     function populateSelects() {
-      const catSel = $("fCategory");
-      catSel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.key}">${c.label}</option>`).join("");
+      const catOptions = EXPENSE_CATEGORIES.map(c => `<option value="${c.key}">${c.label}</option>`).join("");
+      $("fCategory").innerHTML = catOptions;
+      $("feCategory").innerHTML = catOptions;
       const paidSel = $("fPaidBy");
       paidSel.innerHTML =
         `<option value="me">${escapeHtml(state.settings.me)}</option>` +
@@ -499,6 +551,121 @@
         });
       });
     }
+
+    function renderDebts() {
+      const total = state.debts.reduce((s, d) => s + d.balance, 0);
+      $("statTotalDebt").textContent = fmtMoney(total);
+
+      const container = $("debtList");
+      if (state.debts.length === 0) {
+        container.innerHTML = '<div class="empty-state">No debts added yet.</div>';
+        return;
+      }
+      container.innerHTML = state.debts.slice().sort((a, b) => b.balance - a.balance).map(d => `
+        <div class="list-row">
+          <div class="list-main">
+            <div class="list-title">${escapeHtml(d.name)}</div>
+          </div>
+          <div class="list-amount" style="color:var(--critical);" data-edit-debt="${d.id}" title="Click to set balance directly">${fmtMoney(d.balance)}</div>
+          <div class="list-actions">
+            <button class="small" data-pay-debt="${d.id}">Pay</button>
+            <button class="small danger" data-del-debt="${d.id}">Delete</button>
+          </div>
+        </div>
+      `).join("");
+
+      container.querySelectorAll("[data-pay-debt]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-pay-debt");
+          const d = state.debts.find(x => x.id === id);
+          const input = prompt(`How much are you paying towards "${d.name}"? (current balance: ${fmtMoney(d.balance)})`);
+          if (input === null) return;
+          const paid = parseFloat(input);
+          if (!paid || paid <= 0) return;
+          const newBalance = Math.max(0, d.balance - paid);
+          setDoc(doc(debtsCol, id), { name: d.name, balance: newBalance });
+        });
+      });
+      container.querySelectorAll("[data-edit-debt]").forEach(el => {
+        el.addEventListener("click", () => {
+          const id = el.getAttribute("data-edit-debt");
+          const d = state.debts.find(x => x.id === id);
+          const input = prompt(`Set the current balance for "${d.name}":`, d.balance);
+          if (input === null) return;
+          const newBalance = parseFloat(input);
+          if (isNaN(newBalance) || newBalance < 0) return;
+          setDoc(doc(debtsCol, id), { name: d.name, balance: newBalance });
+        });
+      });
+      container.querySelectorAll("[data-del-debt]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-del-debt");
+          if (confirm("Delete this debt?")) deleteDoc(doc(debtsCol, id));
+        });
+      });
+    }
+
+    $("debtForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = $("dName").value.trim();
+      const balance = parseFloat($("dBalance").value);
+      if (!name || isNaN(balance) || balance < 0) return;
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      setDoc(doc(debtsCol, id), { name, balance });
+      $("debtForm").reset();
+    });
+
+    function renderFixedExpenses() {
+      const container = $("fixedExpenseList");
+      if (state.fixedExpenses.length === 0) {
+        container.innerHTML = '<div class="empty-state">No fixed expenses added yet.</div>';
+        return;
+      }
+      container.innerHTML = state.fixedExpenses.map(fe => `
+        <div class="list-row">
+          <div class="list-main">
+            <div class="list-title">${escapeHtml(fe.label)}</div>
+            <div class="list-sub">${escapeHtml(CATEGORY_MAP[fe.category]?.label || fe.category)}</div>
+          </div>
+          <div class="list-amount">${fmtMoney(fe.amount)}</div>
+          <div class="list-actions">
+            <button class="small primary" data-use-fe="${fe.id}">Use</button>
+            <button class="small danger" data-del-fe="${fe.id}">Delete</button>
+          </div>
+        </div>
+      `).join("");
+
+      container.querySelectorAll("[data-use-fe]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-use-fe");
+          const fe = state.fixedExpenses.find(x => x.id === id);
+          setType("expense");
+          $("fCategory").value = fe.category;
+          $("fDesc").value = fe.label;
+          $("fAmount").value = fe.amount;
+          $("addForm").scrollIntoView({ behavior: "smooth", block: "center" });
+          $("fAmount").focus();
+          $("fAmount").select();
+        });
+      });
+      container.querySelectorAll("[data-del-fe]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-del-fe");
+          if (confirm("Delete this fixed expense?")) deleteDoc(doc(feCol, id));
+        });
+      });
+    }
+
+    $("fixedExpenseForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const label = $("feLabel").value.trim();
+      const category = $("feCategory").value;
+      const amount = parseFloat($("feAmount").value);
+      if (!label || !amount || amount <= 0) return;
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      setDoc(doc(feCol, id), { label, category, amount });
+      $("fixedExpenseForm").reset();
+    });
 
     let currentType = "expense";
     function setType(type) {
