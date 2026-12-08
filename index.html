@@ -78,8 +78,10 @@
   }
 
   * { box-sizing: border-box; }
+  html { overflow-x: hidden; }
   body {
     margin: 0;
+    overflow-x: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     background: var(--page);
     color: var(--text-primary);
@@ -201,6 +203,9 @@
   .inline-form.four { grid-template-columns: 2fr 1fr 1fr auto; }
   @media (max-width: 480px) {
     .inline-form, .inline-form.four { grid-template-columns: 1fr; }
+    .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .stat-tile { padding: 10px 12px; }
+    .stat-tile .tile-value { font-size: 18px; }
   }
 
   .app-shell { display: flex; gap: 20px; align-items: flex-start; }
