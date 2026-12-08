@@ -745,7 +745,7 @@
             <td>${pill}</td>
             <td>${escapeHtml(paidBy)}</td>
             <td class="amount ${t.type}">${t.type === "expense" ? "-" : "+"}${fmtMoney(t.amount)}</td>
-            <td><div class="row-actions">${t.receipt ? `<button class="small" data-view-receipt="${t.id}" title="View receipt">🧾</button>` : ""}<button class="small" data-edit="${t.id}">Edit</button><button class="small danger" data-del="${t.id}">Delete</button></div></td>
+            <td><div class="row-actions">${t.receipt ? `<button class="icon-btn" data-view-receipt="${t.id}" title="View receipt" aria-label="View receipt">🧾</button>` : ""}<button class="icon-btn" data-edit="${t.id}" title="Edit" aria-label="Edit">✎</button><button class="icon-btn danger" data-del="${t.id}" title="Delete" aria-label="Delete">✕</button></div></td>
           </tr>
         `;
       }).join("");
