@@ -164,6 +164,12 @@
   .list-row .list-amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; cursor: pointer; }
   .list-row .list-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 
+  .page-title { font-size: 15px; margin: 0 0 12px; }
+  .group-header { font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.03em; margin: 14px 0 4px; }
+  .group-header:first-child { margin-top: 0; }
+  .field-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; max-width: 360px; }
+  .field-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
   .inline-form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; margin-top: 12px; }
   .inline-form.four { grid-template-columns: 2fr 1fr 1fr auto; }
   @media (max-width: 480px) {
@@ -262,10 +268,10 @@
 
   <div class="app-shell">
     <nav class="side-nav" id="sideNav">
-      <button class="nav-item" id="navBtn-fixed" data-page="fixed">Commitments</button>
-      <button class="nav-item" id="navBtn-debt" data-page="debt">Outstanding</button>
-      <button class="nav-item" id="navBtn-monthly" data-page="monthly">Expenses</button>
-      <button class="nav-item" id="navBtn-summary" data-page="summary">Summary</button>
+      <button class="nav-item" id="navBtn-fixed" data-page="fixed">Monthly Commitments</button>
+      <button class="nav-item" id="navBtn-debt" data-page="debt">Outstanding Balances</button>
+      <button class="nav-item" id="navBtn-monthly" data-page="monthly">Expense Tracker</button>
+      <button class="nav-item" id="navBtn-summary" data-page="summary">Dashboard</button>
     </nav>
 
     <div class="page-content">
@@ -293,14 +299,47 @@
       </div>
 
       <div id="page-fixed" class="page">
+        <h2 class="page-title">Monthly Commitments</h2>
+
+        <div class="stat-grid">
+          <div class="stat-tile">
+            <div class="tile-label">Total Commitments</div>
+            <div class="tile-value" id="statCommitTotal">$0.00</div>
+          </div>
+          <div class="stat-tile">
+            <div class="tile-label">Paid This Month</div>
+            <div class="tile-value good" id="statCommitPaid">$0.00</div>
+          </div>
+          <div class="stat-tile">
+            <div class="tile-label">Remaining</div>
+            <div class="tile-value bad" id="statCommitRemaining">$0.00</div>
+          </div>
+          <div class="stat-tile">
+            <div class="tile-label">Progress</div>
+            <div class="tile-value" id="statCommitProgress">0%</div>
+          </div>
+        </div>
+
         <div class="card">
-          <h2 style="margin-top:0; font-size:15px;">Commitments</h2>
           <div id="fixedExpenseList"></div>
-          <form class="inline-form four" id="fixedExpenseForm">
-            <input type="text" id="feLabel" placeholder="e.g. Mortgage" required>
-            <select id="feCategory"></select>
-            <input type="number" id="feAmount" step="0.01" min="0" placeholder="Amount" required>
-            <button type="submit" class="primary">Add</button>
+        </div>
+
+        <div class="card">
+          <h2 style="margin-top:0; font-size:15px;">Add a commitment</h2>
+          <form class="field-form" id="fixedExpenseForm">
+            <label>Name
+              <input type="text" id="feLabel" placeholder="e.g. House" required>
+            </label>
+            <label>Category
+              <select id="feCategory"></select>
+            </label>
+            <label>Monthly Fee
+              <input type="number" id="feAmount" step="0.01" min="0" placeholder="e.g. 1750" required>
+            </label>
+            <div class="field-form-actions">
+              <button type="button" id="cancelFixedEditBtn" style="display:none;">Cancel</button>
+              <button type="submit" class="primary" id="fixedExpenseSubmitBtn">Add Commitment</button>
+            </div>
           </form>
         </div>
       </div>
@@ -803,29 +842,48 @@
 
     function renderFixedExpenses() {
       const container = $("fixedExpenseList");
+
+      const total = state.fixedExpenses.reduce((s, fe) => s + fe.amount, 0);
+      const paidTotal = state.fixedExpenses.reduce((s, fe) => s + (isFixedExpensePaidThisMonth(fe.id) ? fe.amount : 0), 0);
+      const remaining = total - paidTotal;
+      const progress = total > 0 ? Math.round((paidTotal / total) * 100) : 0;
+      $("statCommitTotal").textContent = fmtMoney(total);
+      $("statCommitPaid").textContent = fmtMoney(paidTotal);
+      $("statCommitRemaining").textContent = fmtMoney(remaining);
+      $("statCommitProgress").textContent = progress + "%";
+
       if (state.fixedExpenses.length === 0) {
         container.innerHTML = '<div class="empty-state">No fixed expenses added yet.</div>';
         return;
       }
-      container.innerHTML = state.fixedExpenses.map(fe => {
-        const paid = isFixedExpensePaidThisMonth(fe.id);
-        const statusHtml = paid
-          ? '<span style="color:var(--good); font-weight:600;">· Paid this month</span>'
-          : '<span style="color:var(--text-secondary);">· Not paid yet this month</span>';
-        return `
-        <div class="list-row">
-          <div class="list-main">
-            <div class="list-title">${escapeHtml(fe.label)}</div>
-            <div class="list-sub">${escapeHtml(CATEGORY_MAP[fe.category]?.label || fe.category)} ${statusHtml}</div>
+
+      const groups = EXPENSE_CATEGORIES
+        .map(cat => ({ cat, items: state.fixedExpenses.filter(fe => fe.category === cat.key) }))
+        .filter(g => g.items.length > 0);
+
+      container.innerHTML = groups.map(g => `
+        <div class="group-header">${escapeHtml(g.cat.label)}</div>
+        ${g.items.map(fe => {
+          const paid = isFixedExpensePaidThisMonth(fe.id);
+          const statusHtml = paid
+            ? '<span style="color:var(--good); font-weight:600;">Paid this month</span>'
+            : '<span style="color:var(--text-secondary);">Not paid yet this month</span>';
+          return `
+          <div class="list-row">
+            <div class="list-main">
+              <div class="list-title">${escapeHtml(fe.label)}</div>
+              <div class="list-sub">${statusHtml}</div>
+            </div>
+            <div class="list-amount">${fmtMoney(fe.amount)}</div>
+            <div class="list-actions">
+              <button class="small primary" data-use-fe="${fe.id}">Pay</button>
+              <button class="small" data-edit-fe="${fe.id}">Edit</button>
+              <button class="small danger" data-del-fe="${fe.id}">Del</button>
+            </div>
           </div>
-          <div class="list-amount">${fmtMoney(fe.amount)}</div>
-          <div class="list-actions">
-            <button class="small primary" data-use-fe="${fe.id}">Use</button>
-            <button class="small danger" data-del-fe="${fe.id}">Delete</button>
-          </div>
-        </div>
-      `;
-      }).join("");
+        `;
+        }).join("")}
+      `).join("");
 
       container.querySelectorAll("[data-use-fe]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -842,6 +900,21 @@
           $("fAmount").select();
         });
       });
+      container.querySelectorAll("[data-edit-fe]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-edit-fe");
+          const fe = state.fixedExpenses.find(x => x.id === id);
+          if (!fe) return;
+          currentEditingFeId = id;
+          $("feLabel").value = fe.label;
+          $("feCategory").value = fe.category;
+          $("feAmount").value = fe.amount;
+          $("fixedExpenseSubmitBtn").textContent = "Save Changes";
+          $("cancelFixedEditBtn").style.display = "";
+          $("fixedExpenseForm").scrollIntoView({ behavior: "smooth", block: "center" });
+          $("feLabel").focus();
+        });
+      });
       container.querySelectorAll("[data-del-fe]").forEach(btn => {
         btn.addEventListener("click", () => {
           const id = btn.getAttribute("data-del-fe");
@@ -850,20 +923,30 @@
       });
     }
 
+    function resetFixedExpenseForm() {
+      $("fixedExpenseForm").reset();
+      currentEditingFeId = null;
+      $("fixedExpenseSubmitBtn").textContent = "Add Commitment";
+      $("cancelFixedEditBtn").style.display = "none";
+    }
+
     $("fixedExpenseForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const label = $("feLabel").value.trim();
       const category = $("feCategory").value;
       const amount = parseFloat($("feAmount").value);
       if (!label || !amount || amount <= 0) return;
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const id = currentEditingFeId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
       setDoc(doc(feCol, id), { label, category, amount });
-      $("fixedExpenseForm").reset();
+      resetFixedExpenseForm();
     });
+
+    $("cancelFixedEditBtn").addEventListener("click", resetFixedExpenseForm);
 
     let currentType = "expense";
     let editingTxId = null;
     let currentFixedExpenseId = null;
+    let currentEditingFeId = null;
     let currentReceipt = null;
 
     function showReceiptPreview(dataUrl) {
