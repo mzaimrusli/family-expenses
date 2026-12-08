@@ -184,6 +184,8 @@
   .group-header:first-child { margin-top: 0; padding-top: 0; border-top: none; }
 
   .commit-row { padding: 8px 0; }
+  .commit-row.divider { border-bottom: 1px solid var(--gridline); }
+  .commit-row.divider:last-child { border-bottom: none; }
   .commit-row-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .commit-title { font-weight: 600; }
   .commit-amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
@@ -816,15 +818,17 @@
         return;
       }
       container.innerHTML = state.debts.slice().sort((a, b) => b.balance - a.balance).map(d => `
-        <div class="list-row">
-          <div class="list-main">
-            <div class="list-title">${escapeHtml(d.name)}</div>
+        <div class="commit-row divider">
+          <div class="commit-row-top">
+            <span class="commit-title">${escapeHtml(d.name)}</span>
+            <span class="commit-amount" style="color:var(--critical);">${fmtMoney(d.balance)}</span>
           </div>
-          <div class="list-amount" style="color:var(--critical);">${fmtMoney(d.balance)}</div>
-          <div class="list-actions">
-            <button class="small" data-pay-debt="${d.id}">Pay</button>
-            <button class="small" data-edit-debt="${d.id}">Edit</button>
-            <button class="small danger" data-del-debt="${d.id}">Delete</button>
+          <div class="commit-row-bottom" style="justify-content:flex-end;">
+            <span class="commit-actions">
+              <button class="icon-btn" data-pay-debt="${d.id}" title="Pay" aria-label="Pay">✓</button>
+              <button class="icon-btn" data-edit-debt="${d.id}" title="Edit" aria-label="Edit">✎</button>
+              <button class="icon-btn danger" data-del-debt="${d.id}" title="Delete" aria-label="Delete">✕</button>
+            </span>
           </div>
         </div>
       `).join("");
