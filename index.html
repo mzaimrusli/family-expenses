@@ -104,6 +104,7 @@
   button.primary:hover { filter: brightness(1.05); }
   button.danger { color: var(--critical); }
   button.small { padding: 4px 8px; font-size: 12px; }
+  .toggle-icon { font-size: 16px; line-height: 1; padding: 4px 10px; }
 
   .card {
     background: var(--surface-1);
@@ -167,6 +168,30 @@
   .inline-form.four { grid-template-columns: 2fr 1fr 1fr auto; }
   @media (max-width: 480px) {
     .inline-form, .inline-form.four { grid-template-columns: 1fr; }
+  }
+
+  .app-shell { display: flex; gap: 20px; align-items: flex-start; }
+  .side-nav { display: flex; flex-direction: column; gap: 4px; width: 190px; flex-shrink: 0; position: sticky; top: 16px; }
+  .side-nav .nav-item { text-align: left; }
+  .side-nav .nav-item.active { background: var(--series-1); color: #fff; border-color: transparent; }
+  .page-content { flex: 1; min-width: 0; }
+  #monthContextSection { margin-bottom: 4px; }
+
+  @media (max-width: 700px) {
+    .app-shell { flex-direction: column; }
+    .side-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; top: auto;
+      flex-direction: row; width: auto;
+      background: var(--surface-1); border-top: 1px solid var(--border);
+      padding: 6px 8px; gap: 4px; z-index: 50; justify-content: space-around;
+      border-radius: 0;
+    }
+    .side-nav .nav-item {
+      flex: 1; font-size: 11px; line-height: 1.2; padding: 8px 4px; text-align: center;
+      border: none; background: none;
+    }
+    .side-nav .nav-item.active { background: none; color: var(--series-1); font-weight: 600; }
+    .wrap { padding-bottom: 76px; }
   }
 
   footer { text-align: center; color: var(--text-secondary); font-size: 12px; margin-top: 24px; }
@@ -235,127 +260,153 @@
     </div>
   </header>
 
-  <div class="month-nav">
-    <button id="prevMonth">‹</button>
-    <div class="label" id="monthLabel"></div>
-    <button id="nextMonth">›</button>
-  </div>
+  <div class="app-shell">
+    <nav class="side-nav" id="sideNav">
+      <button class="nav-item" id="navBtn-fixed" data-page="fixed">Fixed Commitments</button>
+      <button class="nav-item" id="navBtn-debt" data-page="debt">Outstanding Debt</button>
+      <button class="nav-item" id="navBtn-monthly" data-page="monthly">Monthly Spending</button>
+      <button class="nav-item" id="navBtn-summary" data-page="summary">Summary</button>
+    </nav>
 
-  <div class="stat-grid">
-    <div class="stat-tile">
-      <div class="tile-label">Income</div>
-      <div class="tile-value good" id="statIncome">$0.00</div>
-    </div>
-    <div class="stat-tile">
-      <div class="tile-label">Expenses</div>
-      <div class="tile-value bad" id="statExpense">$0.00</div>
-    </div>
-    <div class="stat-tile">
-      <div class="tile-label">Net</div>
-      <div class="tile-value" id="statNet">$0.00</div>
-    </div>
-  </div>
+    <div class="page-content">
+      <div id="monthContextSection">
+        <div class="month-nav">
+          <button id="prevMonth">‹</button>
+          <div class="label" id="monthLabel"></div>
+          <button id="nextMonth">›</button>
+        </div>
 
-  <div class="card">
-    <div style="display:flex; align-items:center; justify-content:space-between;">
-      <h2 style="margin:0; font-size:15px;">Fixed Commitments</h2>
-      <button class="small" id="toggleFixedExpensesBtn">Hide</button>
-    </div>
-    <div id="fixedExpensesBody" style="margin-top:12px;">
-      <div id="fixedExpenseList"></div>
-      <form class="inline-form four" id="fixedExpenseForm">
-        <input type="text" id="feLabel" placeholder="e.g. Mortgage" required>
-        <select id="feCategory"></select>
-        <input type="number" id="feAmount" step="0.01" min="0" placeholder="Amount" required>
-        <button type="submit" class="primary">Add</button>
-      </form>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2 style="margin-top:0; font-size:15px;">Add a transaction</h2>
-    <form class="add-form" id="addForm">
-      <div class="full type-toggle">
-        <button type="button" class="active expense" data-type="expense" id="typeExpenseBtn">Expense</button>
-        <button type="button" class="income" data-type="income" id="typeIncomeBtn">Income</button>
-      </div>
-      <div>
-        <label>Date</label>
-        <input type="date" id="fDate" required>
-      </div>
-      <div>
-        <label>Amount</label>
-        <input type="number" id="fAmount" step="0.01" min="0" placeholder="0.00" required>
-      </div>
-      <div class="full">
-        <label>Description</label>
-        <input type="text" id="fDesc" placeholder="e.g. Grocery run at Tesco">
-      </div>
-      <div id="categoryField">
-        <label>Category</label>
-        <select id="fCategory"></select>
-      </div>
-      <div>
-        <label>Paid by</label>
-        <select id="fPaidBy"></select>
-      </div>
-      <div class="full">
-        <label>Receipt (optional)</label>
-        <input type="file" id="fReceipt" accept="image/*">
-        <div id="receiptStatus" style="font-size:12px; color:var(--text-secondary); margin-top:4px;"></div>
-        <div id="receiptPreviewWrap" style="margin-top:8px; display:none;">
-          <img id="receiptPreview" class="receipt-preview" src="" alt="Receipt preview">
-          <button type="button" class="small danger" id="removeReceiptBtn" style="margin-top:6px;">Remove receipt</button>
+        <div class="stat-grid">
+          <div class="stat-tile">
+            <div class="tile-label">Income</div>
+            <div class="tile-value good" id="statIncome">$0.00</div>
+          </div>
+          <div class="stat-tile">
+            <div class="tile-label">Expenses</div>
+            <div class="tile-value bad" id="statExpense">$0.00</div>
+          </div>
+          <div class="stat-tile">
+            <div class="tile-label">Net</div>
+            <div class="tile-value" id="statNet">$0.00</div>
+          </div>
         </div>
       </div>
-      <div class="full" style="display:flex; gap:8px;">
-        <button type="submit" class="primary" id="addFormSubmitBtn" style="flex:1;">Add transaction</button>
-        <button type="button" id="cancelEditBtn" style="display:none;">Cancel</button>
+
+      <div id="page-fixed" class="page">
+        <div class="card">
+          <h2 style="margin-top:0; font-size:15px;">Fixed Commitments</h2>
+          <div id="fixedExpenseList"></div>
+          <form class="inline-form four" id="fixedExpenseForm">
+            <input type="text" id="feLabel" placeholder="e.g. Mortgage" required>
+            <select id="feCategory"></select>
+            <input type="number" id="feAmount" step="0.01" min="0" placeholder="Amount" required>
+            <button type="submit" class="primary">Add</button>
+          </form>
+        </div>
       </div>
-    </form>
-  </div>
 
-  <div class="card">
-    <h2 style="margin-top:0; font-size:15px;">Spending by category</h2>
-    <div id="categoryBreakdown"></div>
-  </div>
-
-  <div class="card">
-    <h2 style="margin-top:0; font-size:15px;">Transactions this month</h2>
-    <div style="overflow-x:auto;">
-      <table id="txTable">
-        <thead>
-          <tr>
-            <th>Date</th><th>Description</th><th>Category</th><th>Paid by</th><th style="text-align:right;">Amount</th><th></th>
-          </tr>
-        </thead>
-        <tbody id="txBody"></tbody>
-      </table>
-      <div class="empty-state" id="emptyState" style="display:none;">No transactions yet for this month.</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2 style="margin-top:0; font-size:15px;">Last 6 months</h2>
-    <div id="trendList"></div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex; align-items:center; justify-content:space-between;">
-      <h2 style="margin:0; font-size:15px;">Outstanding Debt</h2>
-      <button class="small" id="toggleDebtsBtn">Hide</button>
-    </div>
-    <div id="debtsBody" style="margin-top:12px;">
-      <div class="stat-tile" style="margin-bottom:12px;">
-        <div class="tile-label">Total owed</div>
-        <div class="tile-value bad" id="statTotalDebt">$0.00</div>
+      <div id="page-debt" class="page">
+        <div class="card">
+          <h2 style="margin-top:0; font-size:15px;">Outstanding Debt</h2>
+          <div class="stat-tile" style="margin-bottom:12px;">
+            <div class="tile-label">Total owed</div>
+            <div class="tile-value bad" id="statTotalDebt">$0.00</div>
+          </div>
+          <div id="debtList"></div>
+          <form class="inline-form" id="debtForm">
+            <input type="text" id="dName" placeholder="e.g. Credit Card, Dad" required>
+            <input type="number" id="dBalance" step="0.01" min="0" placeholder="Balance owed" required>
+            <button type="submit" class="primary">Add</button>
+          </form>
+        </div>
       </div>
-      <div id="debtList"></div>
-      <form class="inline-form" id="debtForm">
-        <input type="text" id="dName" placeholder="e.g. Credit Card, Dad" required>
-        <input type="number" id="dBalance" step="0.01" min="0" placeholder="Balance owed" required>
-        <button type="submit" class="primary">Add</button>
-      </form>
+
+      <div id="page-monthly" class="page">
+        <div class="card">
+          <h2 style="margin-top:0; font-size:15px;">Add a transaction</h2>
+          <form class="add-form" id="addForm">
+            <div class="full type-toggle">
+              <button type="button" class="active expense" data-type="expense" id="typeExpenseBtn">Expense</button>
+              <button type="button" class="income" data-type="income" id="typeIncomeBtn">Income</button>
+            </div>
+            <div>
+              <label>Date</label>
+              <input type="date" id="fDate" required>
+            </div>
+            <div>
+              <label>Amount</label>
+              <input type="number" id="fAmount" step="0.01" min="0" placeholder="0.00" required>
+            </div>
+            <div class="full">
+              <label>Description</label>
+              <input type="text" id="fDesc" placeholder="e.g. Grocery run at Tesco">
+            </div>
+            <div id="categoryField">
+              <label>Category</label>
+              <select id="fCategory"></select>
+            </div>
+            <div>
+              <label>Paid by</label>
+              <select id="fPaidBy"></select>
+            </div>
+            <div class="full">
+              <label>Receipt (optional)</label>
+              <input type="file" id="fReceipt" accept="image/*">
+              <div id="receiptStatus" style="font-size:12px; color:var(--text-secondary); margin-top:4px;"></div>
+              <div id="receiptPreviewWrap" style="margin-top:8px; display:none;">
+                <img id="receiptPreview" class="receipt-preview" src="" alt="Receipt preview">
+                <button type="button" class="small danger" id="removeReceiptBtn" style="margin-top:6px;">Remove receipt</button>
+              </div>
+            </div>
+            <div class="full" style="display:flex; gap:8px;">
+              <button type="submit" class="primary" id="addFormSubmitBtn" style="flex:1;">Add transaction</button>
+              <button type="button" id="cancelEditBtn" style="display:none;">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <h2 style="margin:0; font-size:15px;">Transactions this month</h2>
+            <button class="toggle-icon" id="toggleTxTableBtn">⌄</button>
+          </div>
+          <div id="txTableBody" style="margin-top:12px;">
+            <div style="overflow-x:auto;">
+              <table id="txTable">
+                <thead>
+                  <tr>
+                    <th>Date</th><th>Description</th><th>Category</th><th>Paid by</th><th style="text-align:right;">Amount</th><th></th>
+                  </tr>
+                </thead>
+                <tbody id="txBody"></tbody>
+              </table>
+              <div class="empty-state" id="emptyState" style="display:none;">No transactions yet for this month.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="page-summary" class="page">
+        <div class="card">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <h2 style="margin:0; font-size:15px;">Expense Breakdown (Monthly)</h2>
+            <button class="toggle-icon" id="toggleCategoryBreakdownBtn">⌄</button>
+          </div>
+          <div id="categoryBreakdownBody" style="margin-top:12px;">
+            <div id="categoryBreakdown"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <h2 style="margin:0; font-size:15px;">Financial Trend (Last 6 Months)</h2>
+            <button class="toggle-icon" id="toggleTrendBtn">⌄</button>
+          </div>
+          <div id="trendBody" style="margin-top:12px;">
+            <div id="trendList"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -785,6 +836,7 @@
           $("fDesc").value = fe.label;
           $("fAmount").value = fe.amount;
           currentFixedExpenseId = fe.id;
+          setActivePage("monthly");
           $("addForm").scrollIntoView({ behavior: "smooth", block: "center" });
           $("fAmount").focus();
           $("fAmount").select();
@@ -1017,7 +1069,9 @@
     let collapsed = localStorage.getItem(storageKey) === "1";
     function apply() {
       body.style.display = collapsed ? "none" : "";
-      btn.textContent = collapsed ? "Show" : "Hide";
+      btn.textContent = collapsed ? "›" : "⌄";
+      btn.title = collapsed ? "Show" : "Hide";
+      btn.setAttribute("aria-label", collapsed ? "Show" : "Hide");
     }
     apply();
     btn.addEventListener("click", () => {
@@ -1026,8 +1080,25 @@
       apply();
     });
   }
-  makeCollapsible("fixedExpensesBody", "toggleFixedExpensesBtn", "familyExpenseTracker.hideFixedExpenses");
-  makeCollapsible("debtsBody", "toggleDebtsBtn", "familyExpenseTracker.hideDebts");
+  makeCollapsible("txTableBody", "toggleTxTableBtn", "familyExpenseTracker.hideTxTable");
+  makeCollapsible("categoryBreakdownBody", "toggleCategoryBreakdownBtn", "familyExpenseTracker.hideCategoryBreakdown");
+  makeCollapsible("trendBody", "toggleTrendBtn", "familyExpenseTracker.hideTrend");
+
+  const PAGES = ["fixed", "debt", "monthly", "summary"];
+  const PAGE_STORAGE_KEY = "familyExpenseTracker.activePage";
+  function setActivePage(page) {
+    if (!PAGES.includes(page)) page = "monthly";
+    PAGES.forEach(p => {
+      $(`page-${p}`).style.display = p === page ? "" : "none";
+      $(`navBtn-${p}`).classList.toggle("active", p === page);
+    });
+    $("monthContextSection").style.display = (page === "monthly" || page === "summary") ? "" : "none";
+    localStorage.setItem(PAGE_STORAGE_KEY, page);
+  }
+  PAGES.forEach(p => {
+    $(`navBtn-${p}`).addEventListener("click", () => setActivePage(p));
+  });
+  setActivePage(localStorage.getItem(PAGE_STORAGE_KEY));
 
   function applyTheme(theme) {
     if (theme) document.documentElement.setAttribute("data-theme", theme);
