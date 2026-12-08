@@ -104,7 +104,22 @@
   button.primary:hover { filter: brightness(1.05); }
   button.danger { color: var(--critical); }
   button.small { padding: 4px 8px; font-size: 12px; }
-  .toggle-icon { font-size: 16px; line-height: 1; padding: 4px 10px; }
+  .toggle-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 999px;
+    font-size: 15px;
+    transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+  .toggle-icon:hover { background: var(--gridline); color: var(--text-primary); }
+  .toggle-icon.collapsed { transform: rotate(-90deg); }
 
   .card {
     background: var(--surface-1);
@@ -165,8 +180,18 @@
   .list-row .list-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 
   .page-title { font-size: 15px; margin: 0 0 12px; }
-  .group-header { font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.03em; margin: 14px 0 4px; }
-  .group-header:first-child { margin-top: 0; }
+  .group-header { font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.03em; margin: 28px 0 8px; padding-top: 16px; border-top: 1px solid var(--gridline); }
+  .group-header:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+
+  .commit-row { padding: 8px 0; }
+  .commit-row-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .commit-title { font-weight: 600; }
+  .commit-amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .commit-row-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+  .commit-status { font-size: 12px; color: var(--text-secondary); }
+  .commit-actions { display: flex; gap: 4px; flex-shrink: 0; }
+  .icon-btn { padding: 3px 9px; font-size: 13px; line-height: 1.4; }
+  .icon-btn.danger { color: var(--critical); }
   .field-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; max-width: 360px; }
   .field-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
@@ -321,7 +346,13 @@
         </div>
 
         <div class="card">
-          <div id="fixedExpenseList"></div>
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <h2 style="margin:0; font-size:15px;">Commitments</h2>
+            <button class="toggle-icon" id="toggleFixedListBtn">⌄</button>
+          </div>
+          <div id="fixedListBody" style="margin-top:12px;">
+            <div id="fixedExpenseList"></div>
+          </div>
         </div>
 
         <div class="card">
@@ -351,7 +382,13 @@
             <div class="tile-label">Total owed</div>
             <div class="tile-value bad" id="statTotalDebt">$0.00</div>
           </div>
-          <div id="debtList"></div>
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <div style="font-size:12px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.03em;">Debts</div>
+            <button class="toggle-icon" id="toggleDebtListBtn">⌄</button>
+          </div>
+          <div id="debtListBody" style="margin-top:8px;">
+            <div id="debtList"></div>
+          </div>
           <form class="inline-form" id="debtForm">
             <input type="text" id="dName" placeholder="e.g. Credit Card, Dad" required>
             <input type="number" id="dBalance" step="0.01" min="0" placeholder="Balance owed" required>
@@ -869,16 +906,18 @@
             ? '<span style="color:var(--good); font-weight:600;">Paid this month</span>'
             : '<span style="color:var(--text-secondary);">Not paid yet this month</span>';
           return `
-          <div class="list-row">
-            <div class="list-main">
-              <div class="list-title">${escapeHtml(fe.label)}</div>
-              <div class="list-sub">${statusHtml}</div>
+          <div class="commit-row">
+            <div class="commit-row-top">
+              <span class="commit-title">${escapeHtml(fe.label)}</span>
+              <span class="commit-amount">${fmtMoney(fe.amount)}</span>
             </div>
-            <div class="list-amount">${fmtMoney(fe.amount)}</div>
-            <div class="list-actions">
-              <button class="small primary" data-use-fe="${fe.id}">Pay</button>
-              <button class="small" data-edit-fe="${fe.id}">Edit</button>
-              <button class="small danger" data-del-fe="${fe.id}">Del</button>
+            <div class="commit-row-bottom">
+              <span class="commit-status">${statusHtml}</span>
+              <span class="commit-actions">
+                <button class="icon-btn" data-use-fe="${fe.id}" title="Mark paid / add this month's transaction" aria-label="Pay">✓</button>
+                <button class="icon-btn" data-edit-fe="${fe.id}" title="Edit" aria-label="Edit">✎</button>
+                <button class="icon-btn danger" data-del-fe="${fe.id}" title="Delete" aria-label="Delete">✕</button>
+              </span>
             </div>
           </div>
         `;
@@ -1152,7 +1191,7 @@
     let collapsed = localStorage.getItem(storageKey) === "1";
     function apply() {
       body.style.display = collapsed ? "none" : "";
-      btn.textContent = collapsed ? "›" : "⌄";
+      btn.classList.toggle("collapsed", collapsed);
       btn.title = collapsed ? "Show" : "Hide";
       btn.setAttribute("aria-label", collapsed ? "Show" : "Hide");
     }
@@ -1166,6 +1205,8 @@
   makeCollapsible("txTableBody", "toggleTxTableBtn", "familyExpenseTracker.hideTxTable");
   makeCollapsible("categoryBreakdownBody", "toggleCategoryBreakdownBtn", "familyExpenseTracker.hideCategoryBreakdown");
   makeCollapsible("trendBody", "toggleTrendBtn", "familyExpenseTracker.hideTrend");
+  makeCollapsible("fixedListBody", "toggleFixedListBtn", "familyExpenseTracker.hideFixedList");
+  makeCollapsible("debtListBody", "toggleDebtListBtn", "familyExpenseTracker.hideDebtList");
 
   const PAGES = ["fixed", "debt", "monthly", "summary"];
   const PAGE_STORAGE_KEY = "familyExpenseTracker.activePage";
