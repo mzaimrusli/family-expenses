@@ -257,14 +257,19 @@
   </div>
 
   <div class="card">
-    <h2 style="margin-top:0; font-size:15px;">Fixed expenses</h2>
-    <div id="fixedExpenseList"></div>
-    <form class="inline-form four" id="fixedExpenseForm">
-      <input type="text" id="feLabel" placeholder="e.g. Mortgage" required>
-      <select id="feCategory"></select>
-      <input type="number" id="feAmount" step="0.01" min="0" placeholder="Amount" required>
-      <button type="submit" class="primary">Add</button>
-    </form>
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <h2 style="margin:0; font-size:15px;">Fixed Commitments</h2>
+      <button class="small" id="toggleFixedExpensesBtn">Hide</button>
+    </div>
+    <div id="fixedExpensesBody" style="margin-top:12px;">
+      <div id="fixedExpenseList"></div>
+      <form class="inline-form four" id="fixedExpenseForm">
+        <input type="text" id="feLabel" placeholder="e.g. Mortgage" required>
+        <select id="feCategory"></select>
+        <input type="number" id="feAmount" step="0.01" min="0" placeholder="Amount" required>
+        <button type="submit" class="primary">Add</button>
+      </form>
+    </div>
   </div>
 
   <div class="card">
@@ -336,17 +341,22 @@
   </div>
 
   <div class="card">
-    <h2 style="margin-top:0; font-size:15px;">Debts</h2>
-    <div class="stat-tile" style="margin-bottom:12px;">
-      <div class="tile-label">Total owed</div>
-      <div class="tile-value bad" id="statTotalDebt">$0.00</div>
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <h2 style="margin:0; font-size:15px;">Outstanding Debt</h2>
+      <button class="small" id="toggleDebtsBtn">Hide</button>
     </div>
-    <div id="debtList"></div>
-    <form class="inline-form" id="debtForm">
-      <input type="text" id="dName" placeholder="e.g. Credit Card, Dad" required>
-      <input type="number" id="dBalance" step="0.01" min="0" placeholder="Balance owed" required>
-      <button type="submit" class="primary">Add</button>
-    </form>
+    <div id="debtsBody" style="margin-top:12px;">
+      <div class="stat-tile" style="margin-bottom:12px;">
+        <div class="tile-label">Total owed</div>
+        <div class="tile-value bad" id="statTotalDebt">$0.00</div>
+      </div>
+      <div id="debtList"></div>
+      <form class="inline-form" id="debtForm">
+        <input type="text" id="dName" placeholder="e.g. Credit Card, Dad" required>
+        <input type="number" id="dBalance" step="0.01" min="0" placeholder="Balance owed" required>
+        <button type="submit" class="primary">Add</button>
+      </form>
+    </div>
   </div>
 
   <footer>Data syncs live between everyone who enters the same shared passcode. Use "Export backup" for an extra local copy any time.</footer>
@@ -1000,6 +1010,24 @@
   document.getElementById("receiptLightbox").addEventListener("click", () => {
     document.getElementById("receiptLightbox").style.display = "none";
   });
+
+  function makeCollapsible(bodyId, btnId, storageKey) {
+    const body = $(bodyId);
+    const btn = $(btnId);
+    let collapsed = localStorage.getItem(storageKey) === "1";
+    function apply() {
+      body.style.display = collapsed ? "none" : "";
+      btn.textContent = collapsed ? "Show" : "Hide";
+    }
+    apply();
+    btn.addEventListener("click", () => {
+      collapsed = !collapsed;
+      localStorage.setItem(storageKey, collapsed ? "1" : "0");
+      apply();
+    });
+  }
+  makeCollapsible("fixedExpensesBody", "toggleFixedExpensesBtn", "familyExpenseTracker.hideFixedExpenses");
+  makeCollapsible("debtsBody", "toggleDebtsBtn", "familyExpenseTracker.hideDebts");
 
   function applyTheme(theme) {
     if (theme) document.documentElement.setAttribute("data-theme", theme);
